@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PMG Solar – PV Servicebericht Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        .form-label { display: block; font-size: 0.72rem; font-weight: 600; color: #334155; margin-bottom: 0.2rem; }
+        .form-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.42rem 0.65rem; font-size: 0.82rem; background: #fff; color: #0f172a; transition: border-color .15s, box-shadow .15s; }
+        .form-input:focus { outline: none; border-color: #163a66; box-shadow: 0 0 0 3px rgba(22,58,102,0.12); }
+        .tab-btn { padding: 0.45rem 0.7rem; font-size: 0.75rem; font-weight: 600; border-radius: 0.5rem; color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0; transition: all .15s; white-space: nowrap; }
+        .tab-btn.active { background: #163a66; color: #fff; border-color: #163a66; }
+        .a4-sheet { width: 100%; max-width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; color: #0f172a; padding: 14mm 15mm; box-shadow: 0 10px 30px rgba(15,23,42,0.12); border-radius: 0.35rem; font-size: 11px; line-height: 1.4; }
+        .a4-section-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #163a66; border-bottom: 2px solid #163a66; padding-bottom: 2px; margin-bottom: 6px; margin-top: 12px; }
+        .print-break { page-break-before: always; break-before: page; }
+        @media print {
+            body { background: #fff !important; }
+            .no-print { display: none !important; }
+            main { display: block !important; padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
+            .a4-sheet { box-shadow: none !important; border-radius: 0 !important; max-width: 100% !important; padding: 8mm 10mm !important; margin: 0 !important; min-height: auto !important; }
+            .print-break { page-break-before: always; break-before: page; margin-top: 0 !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+    <!-- Toast -->
+    <div id="toast" class="no-print fixed bottom-4 right-4 z-50 hidden bg-[#163a66] text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg"></div>
+
+    <!-- Header -->
+    <header class="no-print bg-[#163a66] text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <svg class="h-10 w-auto rounded shadow-sm border border-white/25 shrink-0" viewBox="0 0 260 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PMG Dienstleistungen für Solarparks">
+                    <rect width="260" height="120" fill="#163a66"/>
+                    <text x="130" y="76" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, Helvetica, sans-serif" font-size="76" font-weight="800" letter-spacing="4">PMG</text>
+                    <text x="130" y="106" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, Helvetica, sans-serif" font-size="14.5" font-weight="600" letter-spacing="0.2">Dienstleistungen für Solarparks</text>
+                </svg>
+                <div>
+                    <h1 class="text-sm sm:text-base font-extrabold tracking-tight leading-tight">PMG Solar – PV Servicebericht Generator</h1>
+                    <p class="text-[11px] text-blue-200 leading-tight">Wartungs- & Serviceberichte • VCOM CSV • Metrel • DIN VDE 0100-410</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openParkModal()" class="text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 rounded-lg transition">Stammdaten Parks</button>
+                <button onclick="openStaffModal()" class="text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 rounded-lg transition">Stammdaten Mitarbeiter</button>
+                <button onclick="window.print()" class="text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#163a66] px-3.5 py-1.5 rounded-lg shadow transition">PDF / Drucken</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="max-w-[1600px] mx-auto p-3 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+        <!-- Left Editor Panel -->
+        <section class="no-print xl:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+
+            <!-- DocType Switch -->
+            <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 p-2 rounded-lg">
+                <div class="flex gap-1.5">
+                    <button id="btn-type-SRV" onclick="setDocType('SRV')" class="px-3 py-1.5 rounded-md text-xs font-bold bg-[#163a66] text-white">Servicebericht (SRV)</button>
+                    <button id="btn-type-WRT" onclick="setDocType('WRT')" class="px-3 py-1.5 rounded-md text-xs font-bold bg-white text-slate-600 border border-slate-200">Wartungsbericht (WRT)</button>
+                </div>
+                <span id="badge-doc-nr" class="text-[11px] font-mono font-bold text-[#163a66] bg-blue-50 px-2 py-1 rounded border border-blue-200">SRV-2026-001</span>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex flex-wrap gap-1.5">
+                <button class="tab-btn active" data-tab="1" onclick="switchTab(1)">1. Basisdaten</button>
+                <button class="tab-btn" data-tab="2" onclick="switchTab(2)">2. VCOM CSV</button>
+                <button class="tab-btn" data-tab="3" onclick="switchTab(3)">3. Metrel & Zs</button>
+                <button class="tab-btn" data-tab="4" onclick="switchTab(4)">4. Checkliste</button>
+                <button class="tab-btn" data-tab="5" onclick="switchTab(5)">5. Abschluss</button>
+            </div>
+
+            <!-- Tab 1: Basisdaten -->
+            <div id="tab-1" class="tab-pane space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="form-label">Gespeicherten Park laden</label>
+                        <select id="sel-park" class="form-input" onchange="applySelectedPark(this.value)">
+                            <option value="">– Park wählen –</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Gespeicherten Mitarbeiter laden</label>
+                        <select id="sel-staff" class="form-input" onchange="applySelectedStaff(this.value)">
+                            <option value="">– Mitarbeiter wählen –</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="form-label">Berichtsnummer</label><input id="inp-nr" class="form-input" value="SRV-2026-001" oninput="updateReport()"></div>
+                    <div><label class="form-label">Einsatzdatum</label><input id="inp-date" type="date" class="form-input" oninput="updateReport()"></div>
+                    <div><label class="form-label">Einsatzbeginn</label><input id="inp-start" type="time" class="form-input" oninput="updateReport()"></div>
+                    <div><label class="form-label">Einsatzende</label><input id="inp-end" type="time" class="form-input" oninput="updateReport()"></div>
+                    <div><label class="form-label">Solarpark / Anlage</label><input id="inp-park" class="form-input" placeholder="z. B. Birkig II" oninput="updateReport()"></div>
+                    <div><label class="form-label">Standort</label><input id="inp-loc" class="form-input" placeholder="PLZ / Ort" oninput="updateReport()"></div>
+                    <div><label class="form-label">Anlagenleistung (kWp)</label><input id="inp-kwp" class="form-input" placeholder="z. B. 749,5 kWp" oninput="updateReport()"></div>
+                    <div><label class="form-label">Auftraggeber / Kunde</label><input id="inp-cust" class="form-input" placeholder="Kundenname" oninput="updateReport()"></div>
+                    <div><label class="form-label">Techniker / Mitarbeiter</label><input id="inp-tech" class="form-input" placeholder="Vor- und Nachname" oninput="updateReport()"></div>
+                    <div><label class="form-label">Qualifikation / Funktion</label><input id="inp-role" class="form-input" placeholder="z. B. Servicetechniker" oninput="updateReport()"></div>
+                    <div><label class="form-label">Wechselrichter / Komponente</label><input id="inp-wr" class="form-input" placeholder="z. B. WR 04 – Sungrow SG125CX" oninput="updateReport()"></div>
+                    <div><label class="form-label">Wetter / Einstrahlung</label><input id="inp-weather" class="form-input" placeholder="z. B. Sonnig, 18 °C" oninput="updateReport()"></div>
+                </div>
+                <div>
+                    <label class="form-label">Anlass / Kurzbeschreibung</label>
+                    <textarea id="inp-reason" rows="2" class="form-input" placeholder="z. B. Störungsmeldung WR 04, Prüfung & Wiederinbetriebnahme" oninput="updateReport()"></textarea>
+                </div>
+            </div>
+
+            <!-- Tab 2: VCOM CSV -->
+            <div id="tab-2" class="tab-pane hidden space-y-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                    <label class="form-label">meteocontrol VCOM CSV-Export importieren</label>
+                    <input type="file" accept=".csv,.txt" onchange="handleCsvUpload(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#163a66] file:text-white hover:file:bg-[#102d52]">
+                    <p class="text-[11px] text-slate-500">Semikolon- oder Komma-getrennte CSV-Dateien werden lokal im Browser eingelesen (max. 25 Zeilen in der Tabelle).</p>
+                </div>
+                <div id="csv-preview-info" class="text-xs text-slate-600 font-medium">Keine CSV-Datei geladen.</div>
+                <button onclick="clearCsv()" class="text-xs text-red-600 hover:underline font-semibold">CSV-Daten entfernen</button>
+            </div>
+
+            <!-- Tab 3: Metrel & Zs -->
+            <div id="tab-3" class="tab-pane hidden space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="form-label">R<sub>iso</sub> (Isolationswiderstand)</label><input id="inp-riso" class="form-input" placeholder="z. B. > 50 MΩ" oninput="updateReport()"></div>
+                    <div><label class="form-label">U<sub>oc</sub> (Leerlaufspannung)</label><input id="inp-uoc" class="form-input" placeholder="z. B. 842 V" oninput="updateReport()"></div>
+                    <div><label class="form-label">I<sub>sc</sub> (Kurzschlussstrom)</label><input id="inp-isc" class="form-input" placeholder="z. B. 12,4 A" oninput="updateReport()"></div>
+                    <div><label class="form-label">Z<sub>s</sub> (Schleifenimpedanz)</label><input id="inp-zloop" class="form-input" placeholder="z. B. 0,19 Ω" oninput="updateReport()"></div>
+                </div>
+                <div>
+                    <label class="form-label">Bemerkung zu den Messwerten</label>
+                    <input id="inp-metrel-note" class="form-input" placeholder="z. B. Alle Werte innerhalb der Norm." oninput="updateReport()">
+                </div>
+
+                <!-- Schleifenimpedanz-Rechner -->
+                <div class="border border-blue-200 bg-blue-50/50 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-[#163a66]">Schleifenimpedanz-Rechner (DIN VDE 0100-410)</span>
+                        <span class="text-[10px] font-semibold bg-white border border-blue-200 text-[#163a66] px-2 py-0.5 rounded">inkl. 2/3-Faktor</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label class="form-label">Berechnungsmodus</label>
+                            <select id="calc-mode" class="form-input text-xs" onchange="toggleCalcMode()">
+                                <option value="direct">Zs direkt gemessen (Ω)</option>
+                                <option value="wire">Aus Leitungswiderständen (R_L + R_PE + Z_V)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Netzspannung U₀ (V)</label>
+                            <input id="calc-u0" type="number" step="1" value="230" class="form-input text-xs" oninput="calcZs()">
+                        </div>
+                        <div>
+                            <label class="form-label">Schutzorgan / Charakteristik</label>
+                            <select id="calc-char" class="form-input text-xs" onchange="calcZs()">
+                                <option value="NH_GG_5S" selected>NH gG / gL (5 s – Trafostation/Verteiler)</option>
+                                <option value="NH_GG_04S">NH gG / gL (0,4 s – Endstromkreis)</option>
+                                <option value="B">LS-Schalter Typ B (5 × In)</option>
+                                <option value="C">LS-Schalter Typ C (10 × In)</option>
+                                <option value="D">LS-Schalter Typ D (20 × In)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Nennstrom I<sub>n</sub> (A)</label>
+                            <input id="calc-in" type="number" step="1" value="125" class="form-input text-xs" oninput="calcZs()">
+                        </div>
+                    </div>
+
+                    <div id="calc-direct-box">
+                        <label class="form-label">Gemessenes Z<sub>s</sub> (Ω) – schlechteste Phase gegen PE</label>
+                        <input id="calc-zs-meas" type="text" inputmode="decimal" placeholder="z. B. 0,19 oder 0.19" class="form-input text-xs" oninput="calcZs()">
+                    </div>
+
+                    <div id="calc-wire-box" class="hidden space-y-2">
+                        <div class="text-[10.5px] text-slate-600 bg-white border border-blue-100 rounded px-2 py-1">
+                            Jede Ader im abgeschalteten Zustand <b>Anfang → Ende</b> messen (Nullabgleich der Messleitung beachten). Der Rechner nimmt automatisch die schlechteste Phase.
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="form-label">R<sub>L1</sub> Anf.→Ende (Ω)</label>
+                                <input id="calc-rl1" type="text" inputmode="decimal" placeholder="z. B. 0,052" class="form-input text-xs" oninput="calcZs()">
+                            </div>
+                            <div>
+                                <label class="form-label">R<sub>L2</sub> Anf.→Ende (Ω)</label>
+                                <input id="calc-rl2" type="text" inputmode="decimal" placeholder="z. B. 0,055" class="form-input text-xs" oninput="calcZs()">
+                            </div>
+                            <div>
+                                <label class="form-label">R<sub>L3</sub> Anf.→Ende (Ω)</label>
+                                <input id="calc-rl3" type="text" inputmode="decimal" placeholder="z. B. 0,054" class="form-input text-xs" oninput="calcZs()">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="form-label">R<sub>PE</sub> Anf.→Ende (Ω)</label>
+                                <input id="calc-rpe" type="text" inputmode="decimal" placeholder="z. B. 0,055" class="form-input text-xs" oninput="calcZs()">
+                            </div>
+                            <div>
+                                <label class="form-label">Z<sub>V</sub> Netz/Trafo (Ω)</label>
+                                <input id="calc-zv" type="text" inputmode="decimal" value="0,08" class="form-input text-xs" oninput="calcZs()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <label class="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer select-none">
+                        <input id="calc-use-23" type="checkbox" checked onchange="calcZs()" class="rounded border-slate-300 text-[#163a66]">
+                        <span>2/3-Sicherheitsfaktor anwenden (Temperaturzuschlag nach DIN VDE 0100-600)</span>
+                    </label>
+
+                    <div id="calc-result" class="text-xs bg-white border border-slate-200 rounded-lg p-2.5 text-slate-600">
+                        Bitte Messwert eintragen, um die Abschaltbedingung zu prüfen.
+                    </div>
+                    <button type="button" onclick="applyZsToReport()" class="text-xs font-bold bg-[#163a66] hover:bg-[#102d52] text-white px-3 py-1.5 rounded-lg transition">Ergebnis in Bericht übernehmen</button>
+                </div>
+
+                <!-- Prüfprotokoll-Bilder Upload -->
+                <div class="border border-slate-200 bg-slate-50 rounded-xl p-3 space-y-2">
+                    <label class="form-label">Prüfprotokoll als Bild(er) anhängen (PNG empfohlen) oder hier per Strg + V einfügen</label>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" multiple onchange="handleMetrelImageUpload(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#163a66] file:text-white hover:file:bg-[#102d52]">
+                    <div id="metrel-img-list" class="space-y-2 pt-1"></div>
+                </div>
+            </div>
+
+            <!-- Tab 4: Checkliste -->
+            <div id="tab-4" class="tab-pane hidden space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-[11px] text-slate-500">Status & Messwerte für die gewählte Checkliste:</p>
+                    <button type="button" onclick="appendWrRestartChecklist()" class="text-xs font-semibold text-white bg-[#163a66] hover:bg-[#102d52] px-2.5 py-1.5 rounded-lg transition shadow-sm">+ WR-Wiederinbetriebnahme anhängen</button>
+                </div>
+                <div id="checklist-editor" class="space-y-2 max-h-[55vh] overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- Tab 5: Abschluss & Einsatzfotos -->
+            <div id="tab-5" class="tab-pane hidden space-y-3">
+                <div>
+                    <label class="form-label">Zusammenfassung / durchgeführte Arbeiten</label>
+                    <textarea id="inp-summary" rows="3" class="form-input" placeholder="Durchgeführte Maßnahmen, Ersatzteile, Ergebnis..." oninput="updateReport()"></textarea>
+                </div>
+                <div>
+                    <label class="form-label">Empfehlungen / Offene Punkte</label>
+                    <textarea id="inp-next" rows="2" class="form-input" placeholder="Nächster Wartungstermin, Nacharbeiten..." oninput="updateReport()"></textarea>
+                </div>
+                <div>
+                    <label class="form-label">Anlagenstatus nach Einsatz</label>
+                    <select id="inp-status" class="form-input" onchange="updateReport()">
+                        <option value="Anlage in Betrieb / i. O.">Anlage in Betrieb / i. O.</option>
+                        <option value="In Betrieb mit Hinweis">In Betrieb mit Hinweis</option>
+                        <option value="Teilbetrieb / Mangel offen">Teilbetrieb / Mangel offen</option>
+                        <option value="Außer Betrieb / Störung">Außer Betrieb / Störung</option>
+                    </select>
+                </div>
+                <div class="border border-slate-200 bg-slate-50 rounded-xl p-3 space-y-2">
+                    <label class="form-label">Bilder zum Serviceeinsatz (Fotodokumentation)</label>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" multiple onchange="handleServicePhotosUpload(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#163a66] file:text-white hover:file:bg-[#102d52]">
+                    <div id="service-photo-list" class="space-y-2 pt-1"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right A4 Preview -->
+        <section class="xl:col-span-7 overflow-x-auto">
+            <div class="a4-sheet">
+                <!-- Header -->
+                <div class="flex items-start justify-between border-b-2 border-[#163a66] pb-3 mb-3">
+                    <div class="flex items-center gap-3">
+                        <svg class="h-14 w-auto shrink-0" viewBox="0 0 260 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PMG Dienstleistungen für Solarparks">
+                            <rect width="260" height="120" fill="#163a66"/>
+                            <text x="130" y="76" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, Helvetica, sans-serif" font-size="76" font-weight="800" letter-spacing="4">PMG</text>
+                            <text x="130" y="106" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, Helvetica, sans-serif" font-size="14.5" font-weight="600" letter-spacing="0.2">Dienstleistungen für Solarparks</text>
+                        </svg>
+                    </div>
+                    <div class="text-right">
+                        <div id="out-doctype" class="text-base font-extrabold text-[#163a66]">SERVICEBERICHT</div>
+                        <div class="text-[11px] font-mono text-slate-700">Nr.: <span id="out-nr">SRV-2026-001</span></div>
+                        <div class="text-[11px] text-slate-600">Datum: <span id="out-date">–</span></div>
+                    </div>
+                </div>
+
+                <!-- Stammdaten Grid -->
+                <div class="grid grid-cols-2 gap-x-6 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3 text-[11px]">
+                    <div><span class="font-bold text-slate-500">Solarpark:</span> <span id="out-park" class="font-semibold">–</span></div>
+                    <div><span class="font-bold text-slate-500">Standort:</span> <span id="out-loc">–</span></div>
+                    <div><span class="font-bold text-slate-500">Einsatzzeit:</span> <span id="out-time">–</span></div>
+                    <div><span class="font-bold text-slate-500">Leistung:</span> <span id="out-kwp">–</span></div>
+                    <div><span class="font-bold text-slate-500">Auftraggeber:</span> <span id="out-cust">–</span></div>
+                    <div><span class="font-bold text-slate-500">Techniker:</span> <span id="out-tech">–</span> (<span id="out-role">–</span>)</div>
+                    <div><span class="font-bold text-slate-500">Komponente:</span> <span id="out-wr">–</span></div>
+                    <div><span class="font-bold text-slate-500">Wetter:</span> <span id="out-weather">–</span></div>
+                    <div><span class="font-bold text-slate-500">Status:</span> <span id="out-status" class="font-bold text-[#163a66]">Anlage in Betrieb / i. O.</span></div>
+                    <div class="col-span-2 pt-1 border-t border-slate-200"><span class="font-bold text-slate-500">Anlass:</span> <span id="out-reason">–</span></div>
+                </div>
+
+                <!-- Metrel Messwerte -->
+                <div class="a4-section-title">1. Messwerte (Metrel / Abschaltbedingung)</div>
+                <table class="w-full border-collapse border border-slate-300 text-[10.5px] mb-1.5">
+                    <thead>
+                        <tr class="bg-slate-100 text-[#163a66]">
+                            <th class="border border-slate-300 px-2 py-1 text-left">R<sub>iso</sub> (Isolation)</th>
+                            <th class="border border-slate-300 px-2 py-1 text-left">U<sub>oc</sub> (Leerlauf)</th>
+                            <th class="border border-slate-300 px-2 py-1 text-left">I<sub>sc</sub> (Kurzschluss)</th>
+                            <th class="border border-slate-300 px-2 py-1 text-left">Z<sub>s</sub> (Schleife)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td id="out-riso" class="border border-slate-300 px-2 py-1 font-semibold">–</td>
+                            <td id="out-uoc" class="border border-slate-300 px-2 py-1 font-semibold">–</td>
+                            <td id="out-isc" class="border border-slate-300 px-2 py-1 font-semibold">–</td>
+                            <td id="out-zloop" class="border border-slate-300 px-2 py-1 font-semibold">–</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div id="out-metrel-note" class="text-[10px] text-slate-600 italic mb-2"></div>
+
+                <!-- Checkliste -->
+                <div class="a4-section-title">2. Prüfpunkte / Checkliste</div>
+                <table class="w-full border-collapse border border-slate-300 text-[10px]">
+                    <thead>
+                        <tr class="bg-slate-100 text-[#163a66]">
+                            <th class="border border-slate-300 px-2 py-1 text-left">Prüfpunkt</th>
+                            <th class="border border-slate-300 px-2 py-1 text-center w-24">Status</th>
+                            <th class="border border-slate-300 px-2 py-1 text-left w-48">Messwert / Bemerkung</th>
+                        </tr>
+                    </thead>
+                    <tbody id="out-checklist"></tbody>
+                </table>
+
+                <!-- VCOM CSV -->
+                <div id="out-csv-wrap" class="hidden">
+                    <div class="a4-section-title">3. Betriebsdaten (meteocontrol VCOM CSV)</div>
+                    <div class="overflow-x-auto">
+                        <table id="out-csv-table" class="w-full border-collapse border border-slate-300 text-[9.5px]"></table>
+                    </div>
+                </div>
+
+                <!-- Abschluss -->
+                <div class="a4-section-title">Abschluss & Ergebnis</div>
+                <div class="space-y-1.5 text-[10.5px]">
+                    <div><span class="font-bold text-slate-600">Zusammenfassung:</span> <span id="out-summary">–</span></div>
+                    <div><span class="font-bold text-slate-600">Empfehlungen / Nächste Schritte:</span> <span id="out-next">–</span></div>
+                </div>
+
+                <!-- Unterschriften -->
+                <div class="grid grid-cols-2 gap-10 mt-10 pt-2 text-[10px] text-slate-600">
+                    <div>
+                        <div class="border-b border-slate-400 h-10 mb-1"></div>
+                        <div>Unterschrift Servicetechniker (PMG Solar)</div>
+                    </div>
+                    <div>
+                        <div class="border-b border-slate-400 h-10 mb-1"></div>
+                        <div>Unterschrift Kunde / Betreiber</div>
+                    </div>
+                </div>
+
+                <!-- Anhang Metrel Bilder -->
+                <div id="out-metrel-images-wrap" class="hidden print-break mt-6">
+                    <div class="a4-section-title">Anlage: Mess- / Prüfprotokoll</div>
+                    <div id="out-metrel-images" class="space-y-4"></div>
+                </div>
+
+                <!-- Anhang Servicefotos -->
+                <div id="out-service-photos-wrap" class="hidden print-break mt-6">
+                    <div class="a4-section-title">Anlage: Fotodokumentation Serviceeinsatz</div>
+                    <div id="out-service-photos" class="grid grid-cols-2 gap-4"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal: Stammdaten Solarparks -->
+    <div id="park-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-xl w-full p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h2 class="text-sm font-extrabold text-[#163a66]">Stammdaten Solarparks</h2>
+                <button onclick="closeParkModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">&times;</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div><label class="form-label">Parkname *</label><input id="pm-name" class="form-input" placeholder="z. B. Birkig II"></div>
+                <div><label class="form-label">Standort</label><input id="pm-loc" class="form-input" placeholder="PLZ / Ort"></div>
+                <div><label class="form-label">Leistung (kWp)</label><input id="pm-kwp" class="form-input" placeholder="z. B. 749,5 kWp"></div>
+                <div><label class="form-label">Auftraggeber / Kunde</label><input id="pm-cust" class="form-input" placeholder="Betreiber GmbH"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button id="btn-save-park" onclick="savePark()" class="text-xs font-bold bg-[#163a66] text-white px-3 py-1.5 rounded-lg">Park speichern</button>
+                <button id="btn-cancel-park" onclick="resetParkForm()" class="hidden text-xs font-semibold bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg">Abbrechen</button>
+            </div>
+            <div class="border-t pt-2">
+                <div class="text-[11px] font-bold text-slate-500 mb-1.5">Gespeicherte Parks</div>
+                <div id="park-list" class="space-y-1.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Stammdaten Mitarbeiter -->
+    <div id="staff-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-xl w-full p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h2 class="text-sm font-extrabold text-[#163a66]">Stammdaten Mitarbeiter</h2>
+                <button onclick="closeStaffModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">&times;</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div><label class="form-label">Name *</label><input id="sm-name" class="form-input" placeholder="Vor- und Nachname"></div>
+                <div><label class="form-label">Funktion / Qualifikation</label><input id="sm-role" class="form-input" placeholder="z. B. Elektrofachkraft"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button id="btn-save-staff" onclick="saveStaff()" class="text-xs font-bold bg-[#163a66] text-white px-3 py-1.5 rounded-lg">Mitarbeiter speichern</button>
+                <button id="btn-cancel-staff" onclick="resetStaffForm()" class="hidden text-xs font-semibold bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg">Abbrechen</button>
+            </div>
+            <div class="border-t pt-2">
+                <div class="text-[11px] font-bold text-slate-500 mb-1.5">Gespeicherte Mitarbeiter</div>
+                <div id="staff-list" class="space-y-1.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Helper
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+        }
+
+        // State
+        let docType = 'SRV';
+        let parsedCsvHeaders = [];
+        let parsedCsvRows = [];
+        let metrelImages = [];
+        let servicePhotos = [];
+        let editingParkIdx = -1;
+        let editingStaffIdx = -1;
+        let lastCalcSummary = '';
+
+        const SRV_CHECKLIST = [
+            { label: 'Anlagenzustand / Sichtprüfung', req: 'io', status: 'OK', note: '' },
+            { label: 'Fehlerspeicher Wechselrichter ausgelesen', req: 'io', status: 'OK', note: '' },
+            { label: 'AC-/DC-Klemmstellen & Steckverbinder geprüft', req: 'io', status: 'OK', note: '' },
+            { label: 'Überspannungsschutz (SPD) Statusanzeige', req: 'io', status: 'OK', note: '' },
+            { label: 'Monitoring / VCOM Datenübertragung geprüft', req: 'io', status: 'OK', note: '' }
+        ];
+
+        const WRT_CHECKLIST = [
+            { label: 'Sichtprüfung Module, Unterkonstruktion & Verkabelung', req: 'io', status: 'OK', note: '' },
+            { label: 'Wechselrichter Lüfter, Filter & Gehäuse gereinigt', req: 'io', status: 'OK', note: '' },
+            { label: 'GAK / Stringboxen auf Verfärbungen & SPD geprüft', req: 'io', status: 'OK', note: '' },
+            { label: 'Schutzleiter / Potentialausgleich durchgängig', req: 'io', status: 'OK', note: '' },
+            { label: 'Isolationswiderstand DC stichprobenartig gemessen', req: 'val', status: 'OK', note: '' },
+            { label: 'Monitoring / VCOM Plausibilität & Alarme geprüft', req: 'io', status: 'OK', note: '' }
+        ];
+
+        const WR_RESTART_CHECKLIST = [
+            { label: 'WR-Wiederinbetriebnahme: Sicht- & Klemmstellenprüfung (AC/DC)', req: 'io', status: 'OK', note: '' },
+            { label: 'WR-Wiederinbetriebnahme: Schutzleiterwiderstand R_PE (Ω)', req: 'val', status: 'OK', note: '', tol: '≤ 1,0 Ω' },
+            { label: 'WR-Wiederinbetriebnahme: Isolationswiderstand DC R_iso (MΩ)', req: 'val', status: 'OK', note: '', tol: '≥ 1,0 MΩ' },
+            { label: 'WR-Wiederinbetriebnahme: Leerlaufspannung U_oc & Polarität (V)', req: 'val', status: 'OK', note: '', tol: '> 0 V' },
+            { label: 'WR-Wiederinbetriebnahme: Kurzschlussstrom I_sc (A)', req: 'val', status: 'OK', note: '', tol: '> 0 A' },
+            { label: 'WR-Wiederinbetriebnahme: AC-Spannung L1-L2-L3 & Drehfeld', req: 'val', status: 'OK', note: '', tol: '360–440 V (±10 %)' },
+            { label: 'WR-Wiederinbetriebnahme: Schleifenimpedanz Z_s / Abschaltbedingung', req: 'val', status: 'OK', note: '', tol: 'gemäß Zs-Rechner' },
+            { label: 'WR-Wiederinbetriebnahme: Zuschaltverhalten & Einspeisung i. O.', req: 'io', status: 'OK', note: '' },
+            { label: 'WR-Wiederinbetriebnahme: VCOM Online-Status geprüft', req: 'io', status: 'OK', note: '' }
+        ];
+
+        let checklistState = JSON.parse(JSON.stringify(SRV_CHECKLIST));
+
+        // Tabs
+        function switchTab(num) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+            document.getElementById('tab-' + num)?.classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab == num));
+        }
+
+        function setDocType(type) {
+            docType = type;
+            const nrInput = document.getElementById('inp-nr');
+            if (nrInput) {
+                nrInput.value = nrInput.value.replace(/^(SRV|WRT)-/, type + '-');
+                if (!/^(SRV|WRT)-/.test(nrInput.value)) nrInput.value = type + '-2026-001';
+            }
+            document.getElementById('btn-type-SRV').className = type === 'SRV'
+                ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-[#163a66] text-white'
+                : 'px-3 py-1.5 rounded-md text-xs font-bold bg-white text-slate-600 border border-slate-200';
+            document.getElementById('btn-type-WRT').className = type === 'WRT'
+                ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-[#163a66] text-white'
+                : 'px-3 py-1.5 rounded-md text-xs font-bold bg-white text-slate-600 border border-slate-200';
+            checklistState = JSON.parse(JSON.stringify(type === 'SRV' ? SRV_CHECKLIST : WRT_CHECKLIST));
+            renderChecklistEditor();
+            updateReport();
+        }
+
+        function appendWrRestartChecklist() {
+            const existing = new Set(checklistState.map(i => i.label));
+            const riso = document.getElementById('inp-riso')?.value.trim() || '';
+            const uoc = document.getElementById('inp-uoc')?.value.trim() || '';
+            const isc = document.getElementById('inp-isc')?.value.trim() || '';
+            const zs = document.getElementById('inp-zloop')?.value.trim() || '';
+            let added = 0;
+            WR_RESTART_CHECKLIST.forEach(item => {
+                if (!existing.has(item.label)) {
+                    let autoNote = '';
+                    if (item.label.includes('R_iso')) autoNote = riso;
+                    else if (item.label.includes('U_oc')) autoNote = uoc;
+                    else if (item.label.includes('I_sc')) autoNote = isc;
+                    else if (item.label.includes('Z_s')) autoNote = zs;
+                    checklistState.push({ ...item, note: autoNote });
+                    added++;
+                }
+            });
+            renderChecklistEditor();
+            updateReport();
+            showToast(added > 0 ? `${added} WR-Prüfpunkte inkl. Messwerten angehängt.` : 'WR-Prüfpunkte sind bereits enthalten.');
+        }
+
+        function parseDeNumber(id) {
+            const raw = (document.getElementById(id)?.value || '').trim().replace(',', '.');
+            if (!raw) return NaN;
+            return parseFloat(raw);
+        }
+
+        function extractFirstNumber(str) {
+            const match = String(str || '').replace(',', '.').match(/-?\d+(\.\d+)?/);
+            return match ? parseFloat(match[0]) : NaN;
+        }
+
+        function evaluateChecklistTolerance(item) {
+            const valStr = String(item.note || '').trim();
+            if (!valStr || item.req !== 'val') return null;
+            const lower = valStr.toLowerCase();
+            const num = extractFirstNumber(valStr);
+
+            if (item.label.includes('R_PE')) {
+                if (isNaN(num)) return null;
+                return num >= 0 && num <= 1.0 ? 'OK' : 'ERR';
+            }
+            if (item.label.includes('R_iso')) {
+                if (valStr.startsWith('>')) return (!isNaN(num) && num >= 1.0) ? 'OK' : 'ERR';
+                if (isNaN(num)) return null;
+                return num >= 1.0 ? 'OK' : 'ERR';
+            }
+            if (item.label.includes('U_oc')) {
+                if (isNaN(num)) return null;
+                return num > 0 ? 'OK' : 'ERR';
+            }
+            if (item.label.includes('I_sc')) {
+                if (isNaN(num)) return null;
+                return num > 0 ? 'OK' : 'ERR';
+            }
+            if (item.label.includes('AC-Spannung')) {
+                if (isNaN(num)) return null;
+                return num >= 360 && num <= 440 ? 'OK' : 'ERR';
+            }
+            if (item.label.includes('Z_s')) {
+                if (lower.includes('nicht sicher') || lower.includes('nicht erfüllt') || lower.includes('n. i. o')) return 'ERR';
+                if (lower.includes('auslösung i. o') || lower.includes('i. o.')) return 'OK';
+                return null;
+            }
+            return null;
+        }
+
+        function onChecklistNoteInput(idx, value) {
+            const item = checklistState[idx];
+            if (!item) return;
+            item.note = value;
+            const autoStatus = evaluateChecklistTolerance(item);
+            if (autoStatus) {
+                item.status = autoStatus;
+                const sel = document.getElementById(`chk-status-${idx}`);
+                if (sel) sel.value = autoStatus;
+            }
+            updateReport();
+        }
+
+        function syncMetrelToChecklist() {
+            const riso = document.getElementById('inp-riso')?.value.trim() || '';
+            const uoc = document.getElementById('inp-uoc')?.value.trim() || '';
+            const isc = document.getElementById('inp-isc')?.value.trim() || '';
+            const zs = document.getElementById('inp-zloop')?.value.trim() || '';
+            let changed = false;
+            checklistState.forEach(item => {
+                if (item.label.includes('R_iso') && riso) { item.note = riso; changed = true; }
+                else if (item.label.includes('U_oc') && uoc) { item.note = uoc; changed = true; }
+                else if (item.label.includes('I_sc') && isc) { item.note = isc; changed = true; }
+                else if (item.label.includes('Z_s') && zs) { item.note = zs; changed = true; }
+                const autoStatus = evaluateChecklistTolerance(item);
+                if (autoStatus) { item.status = autoStatus; changed = true; }
+            });
+            if (changed) renderChecklistEditor();
+        }
+
+        function getNhFactor(inAmp, is04s) {
+            // Praxisgerechte Richtwerte für NH gG/gL nach DIN VDE 0100-410 / Kennlinie
+            const table5s = [
+                [16, 4.1], [20, 4.3], [25, 4.4], [32, 4.7], [35, 4.8], [40, 4.9],
+                [50, 5.0], [63, 5.1], [80, 5.3], [100, 5.5], [125, 5.7],
+                [160, 5.9], [200, 6.2], [250, 6.4], [315, 6.6], [400, 6.8]
+            ];
+            const table04s = [
+                [16, 6.6], [20, 7.0], [25, 7.4], [32, 8.0], [35, 8.2], [40, 8.5],
+                [50, 8.8], [63, 9.2], [80, 9.8], [100, 10.2], [125, 10.8],
+                [160, 11.2], [200, 11.8], [250, 12.2], [315, 12.6], [400, 13.0]
+            ];
+            const t = is04s ? table04s : table5s;
+            let best = t[t.length - 1][1];
+            for (const [amp, fac] of t) {
+                if (inAmp <= amp) { best = fac; break; }
+            }
+            return best;
+        }
+
+        function calcZs() {
+            const mode = document.getElementById('calc-mode').value;
+            const u0 = parseDeNumber('calc-u0') || 230;
+            const inAmp = parseDeNumber('calc-in') || 125;
+            const ch = document.getElementById('calc-char').value;
+            const use23 = document.getElementById('calc-use-23')?.checked ?? true;
+            let zs = NaN;
+            let modeNote = '';
+            let detail = '';
+            if (mode === 'direct') {
+                zs = parseDeNumber('calc-zs-meas');
+            } else {
+                const rl1 = parseDeNumber('calc-rl1');
+                const rl2 = parseDeNumber('calc-rl2');
+                const rl3 = parseDeNumber('calc-rl3');
+                const candidates = [
+                    { name: 'L1', val: isNaN(rl1) ? 0 : rl1 },
+                    { name: 'L2', val: isNaN(rl2) ? 0 : rl2 },
+                    { name: 'L3', val: isNaN(rl3) ? 0 : rl3 }
+                ];
+                const worst = candidates.reduce((a, b) => (b.val > a.val ? b : a), { name: 'L1', val: 0 });
+                const rpe = parseDeNumber('calc-rpe');
+                const zv = parseDeNumber('calc-zv');
+                const rpeVal = isNaN(rpe) ? 0 : rpe;
+                const zvVal = isNaN(zv) ? 0 : zv;
+                if (worst.val > 0 || rpeVal > 0) {
+                    zs = worst.val + rpeVal + zvVal;
+                    modeNote = ' (ber.)';
+                    detail = `<div class="text-[10.5px] text-slate-500 mt-0.5">Rechenweg: max. ${worst.name} ${worst.val.toFixed(3).replace('.', ',')} Ω + R<sub>PE</sub> ${rpeVal.toFixed(3).replace('.', ',')} Ω + Z<sub>V</sub> ${zvVal.toFixed(3).replace('.', ',')} Ω = <b>${zs.toFixed(3).replace('.', ',')} Ω</b></div>`;
+                }
+            }
+            const res = document.getElementById('calc-result');
+            if (!zs || isNaN(zs) || zs <= 0) {
+                res.innerHTML = 'Bitte Messwert eintragen, um die Abschaltbedingung zu prüfen.';
+                lastCalcSummary = '';
+                return;
+            }
+            let factor = 6;
+            if (ch === 'NH_GG_5S') factor = getNhFactor(inAmp, false);
+            else if (ch === 'NH_GG_04S') factor = getNhFactor(inAmp, true);
+            else if (ch === 'B') factor = 5;
+            else if (ch === 'C') factor = 10;
+            else if (ch === 'D') factor = 20;
+
+            const ia = inAmp * factor;
+            const ik = u0 / zs;
+            const zsLimitNorm = u0 / ia;
+            const zsMax = use23 ? zsLimitNorm * (2 / 3) : zsLimitNorm;
+            const ok = zs <= zsMax;
+            lastCalcSummary = `${zs.toFixed(3).replace('.', ',')} Ω${modeNote} (Ik≈${Math.round(ik)} A, ${ok ? 'Auslösung i. O.' : 'NICHT sicher!'})`;
+            res.innerHTML = `
+                <div class="flex flex-wrap justify-between gap-1 font-semibold">
+                    <span>Z<sub>s</sub>: <b>${zs.toFixed(3).replace('.', ',')} Ω</b>${modeNote}</span>
+                    <span>I<sub>k</sub>: <b>${Math.round(ik)} A</b></span>
+                    <span>Z<sub>s,max</sub>${use23 ? ' (2/3)' : ''}: <b>${zsMax.toFixed(3).replace('.', ',')} Ω</b></span>
+                </div>
+                ${detail}
+                <div class="text-[10.5px] text-slate-500 mt-0.5">
+                    Sicherung: ${inAmp} A (${ch.replace(/_/g, ' ')}) → I<sub>a</sub> ≈ ${Math.round(ia)} A (Faktor ${factor.toFixed(1).replace('.', ',')}) • Normgrenze ohne 2/3: ${zsLimitNorm.toFixed(3).replace('.', ',')} Ω
+                </div>
+                <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-red-700'}">
+                    ${ok ? '✓ Sicherung löst sicher aus' : '✕ Abschaltbedingung NICHT erfüllt (I_k zu gering)'}
+                </div>`;
+        }
+
+        function applyZsToReport() {
+            if (!lastCalcSummary) { showToast('Bitte zuerst gültige Werte berechnen.'); return; }
+            document.getElementById('inp-zloop').value = lastCalcSummary;
+            syncMetrelToChecklist();
+            updateReport();
+            showToast('Zs-Ergebnis in Bericht und Checkliste übernommen.');
+        }
+
+        function renderChecklistEditor() {
+            const container = document.getElementById('checklist-editor');
+            if (!container) return;
+            container.innerHTML = checklistState.map((item, idx) => {
+                const reqBadge = item.req === 'val'
+                    ? '<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-[#163a66] border border-blue-200">MESSWERT</span>'
+                    : '<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-200 text-slate-600">i.O. / n.i.O.</span>';
+                const tolBadge = item.tol
+                    ? `<span class="text-[10px] text-slate-500 font-medium block mt-0.5">Toleranz: <b>${escapeHtml(item.tol)}</b></span>`
+                    : '';
+                const placeholder = item.req === 'val' ? 'Messwert eintragen (Pflicht)...' : 'Optionale Bemerkung...';
+                return `
+                <div class="border border-slate-200 rounded-lg p-2.5 bg-slate-50">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <div>
+                            <span class="text-xs font-semibold text-slate-800">${escapeHtml(item.label)}${reqBadge}</span>
+                            ${tolBadge}
+                        </div>
+                        <select id="chk-status-${idx}" class="text-xs border border-slate-300 rounded px-2 py-1 bg-white"
+                            onchange="checklistState[${idx}].status = this.value; updateReport();">
+                            <option value="OK" ${item.status === 'OK' ? 'selected' : ''}>i. O.</option>
+                            <option value="WARN" ${item.status === 'WARN' ? 'selected' : ''}>Hinweis</option>
+                            <option value="ERR" ${item.status === 'ERR' ? 'selected' : ''}>n. i. O.</option>
+                            <option value="NA" ${item.status === 'NA' ? 'selected' : ''}>n. r.</option>
+                        </select>
+                    </div>
+                    <input type="text" class="form-input text-xs py-1" placeholder="${placeholder}"
+                        value="${escapeHtml(item.note)}"
+                        oninput="onChecklistNoteInput(${idx}, this.value)">
+                </div>`;
+            }).join('');
+        }
+
+        // CSV
+        function handleCsvUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const lines = String(reader.result || '').split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 1) return;
+                const sep = lines[0].includes(';') ? ';' : ',';
+                parsedCsvHeaders = lines[0].split(sep).map(h => h.trim().replace(/^"|"$/g, ''));
+                parsedCsvRows = lines.slice(1, 26).map(line => line.split(sep).map(c => c.trim().replace(/^"|"$/g, '')));
+                document.getElementById('csv-preview-info').textContent = `✓ ${file.name} geladen (${parsedCsvRows.length} Zeilen).`;
+                updateReport();
+                showToast('VCOM CSV importiert.');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+        function clearCsv() {
+            parsedCsvHeaders = [];
+            parsedCsvRows = [];
+            document.getElementById('csv-preview-info').textContent = 'Keine CSV-Datei geladen.';
+            updateReport();
+        }
+
+        // Zs Calculator
+        function toggleCalcMode() {
+            const mode = document.getElementById('calc-mode').value;
+            document.getElementById('calc-direct-box').classList.toggle('hidden', mode !== 'direct');
+            document.getElementById('calc-wire-box').classList.toggle('hidden', mode !== 'wire');
+            calcZs();
+        }
+
+        // Metrel Images + Paste
+        function addMetrelImageFile(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                metrelImages.push({ name: file.name || 'Screenshot.png', dataUrl: reader.result });
+                renderMetrelImages();
+                updateReport();
+                showToast('Prüfprotokoll-Bild angehängt.');
+            };
+            reader.readAsDataURL(file);
+        }
+        function handleMetrelImageUpload(event) {
+            Array.from(event.target.files || []).forEach(addMetrelImageFile);
+            event.target.value = '';
+        }
+        function removeMetrelImage(idx) {
+            metrelImages.splice(idx, 1);
+            renderMetrelImages();
+            updateReport();
+        }
+        function renderMetrelImages() {
+            const list = document.getElementById('metrel-img-list');
+            if (!list) return;
+            list.innerHTML = metrelImages.map((img, i) => `
+                <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg p-1.5">
+                    <img src="${img.dataUrl}" class="w-12 h-12 object-cover rounded border border-slate-200">
+                    <span class="text-xs font-medium text-slate-700 truncate flex-1">${escapeHtml(img.name)}</span>
+                    <button type="button" onclick="removeMetrelImage(${i})" class="text-xs text-red-600 font-semibold px-2">Löschen</button>
+                </div>`).join('');
+        }
+
+        document.addEventListener('paste', (e) => {
+            const tab3Visible = !document.getElementById('tab-3')?.classList.contains('hidden');
+            if (!tab3Visible) return;
+            const items = e.clipboardData?.items || [];
+            for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) addMetrelImageFile(file);
+                }
+            }
+        });
+
+        // Service Photos
+        function handleServicePhotosUpload(event) {
+            Array.from(event.target.files || []).forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    servicePhotos.push({ name: file.name, caption: '', dataUrl: reader.result });
+                    renderServicePhotos();
+                    updateReport();
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+        function removeServicePhoto(idx) {
+            servicePhotos.splice(idx, 1);
+            renderServicePhotos();
+            updateReport();
+        }
+        function renderServicePhotos() {
+            const list = document.getElementById('service-photo-list');
+            if (!list) return;
+            list.innerHTML = servicePhotos.map((p, i) => `
+                <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg p-1.5">
+                    <img src="${p.dataUrl}" class="w-12 h-12 object-cover rounded border border-slate-200 shrink-0">
+                    <input type="text" class="form-input text-xs py-1 flex-1" placeholder="Bildunterschrift..."
+                        value="${escapeHtml(p.caption)}" oninput="servicePhotos[${i}].caption = this.value; updateReport();">
+                    <button type="button" onclick="removeServicePhoto(${i})" class="text-xs text-red-600 font-semibold px-2">Löschen</button>
+                </div>`).join('');
+        }
+
+        // LocalStorage Stammdaten Parks
+        function getParks() { try { return JSON.parse(localStorage.getItem('pmg_parks') || '[]'); } catch { return []; } }
+        function setParks(arr) { localStorage.setItem('pmg_parks', JSON.stringify(arr)); }
+        function openParkModal() { document.getElementById('park-modal').classList.remove('hidden'); renderParkList(); }
+        function closeParkModal() { document.getElementById('park-modal').classList.add('hidden'); resetParkForm(); }
+        function resetParkForm() {
+            editingParkIdx = -1;
+            ['pm-name', 'pm-loc', 'pm-kwp', 'pm-cust'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('btn-save-park').textContent = 'Park speichern';
+            document.getElementById('btn-cancel-park').classList.add('hidden');
+        }
+        function savePark() {
+            const name = document.getElementById('pm-name').value.trim();
+            if (!name) { showToast('Bitte Parknamen eingeben.'); return; }
+            const entry = {
+                name,
+                loc: document.getElementById('pm-loc').value.trim(),
+                kwp: document.getElementById('pm-kwp').value.trim(),
+                cust: document.getElementById('pm-cust').value.trim()
+            };
+            const list = getParks();
+            if (editingParkIdx >= 0) list[editingParkIdx] = entry;
+            else list.push(entry);
+            setParks(list);
+            resetParkForm();
+            renderParkList();
+            showToast('Solarpark gespeichert.');
+        }
+        function editPark(idx) {
+            const p = getParks()[idx];
+            if (!p) return;
+            editingParkIdx = idx;
+            document.getElementById('pm-name').value = p.name || '';
+            document.getElementById('pm-loc').value = p.loc || '';
+            document.getElementById('pm-kwp').value = p.kwp || '';
+            document.getElementById('pm-cust').value = p.cust || '';
+            document.getElementById('btn-save-park').textContent = 'Änderungen speichern';
+            document.getElementById('btn-cancel-park').classList.remove('hidden');
+        }
+        function deletePark(idx) {
+            const list = getParks();
+            list.splice(idx, 1);
+            setParks(list);
+            renderParkList();
+        }
+        function renderParkList() {
+            const list = getParks();
+            const sel = document.getElementById('sel-park');
+            sel.innerHTML = '<option value="">– Park wählen –</option>' + list.map((p, i) => `<option value="${i}">${escapeHtml(p.name)}</option>`).join('');
+            const box = document.getElementById('park-list');
+            box.innerHTML = list.length === 0 ? '<div class="text-xs text-slate-400">Noch keine Parks angelegt.</div>' : list.map((p, i) => `
+                <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                    <div><b>${escapeHtml(p.name)}</b> <span class="text-slate-500">${escapeHtml(p.loc)} ${escapeHtml(p.kwp)}</span></div>
+                    <div class="flex gap-2">
+                        <button onclick="editPark(${i})" class="text-[#163a66] font-semibold">Bearbeiten</button>
+                        <button onclick="deletePark(${i})" class="text-red-600 font-semibold">Löschen</button>
+                    </div>
+                </div>`).join('');
+        }
+        function applySelectedPark(idx) {
+            if (idx === '') return;
+            const p = getParks()[idx];
+            if (!p) return;
+            document.getElementById('inp-park').value = p.name || '';
+            document.getElementById('inp-loc').value = p.loc || '';
+            document.getElementById('inp-kwp').value = p.kwp || '';
+            document.getElementById('inp-cust').value = p.cust || '';
+            updateReport();
+        }
+
+        // LocalStorage Stammdaten Mitarbeiter
+        function getStaff() { try { return JSON.parse(localStorage.getItem('pmg_staff') || '[]'); } catch { return []; } }
+        function setStaff(arr) { localStorage.setItem('pmg_staff', JSON.stringify(arr)); }
+        function openStaffModal() { document.getElementById('staff-modal').classList.remove('hidden'); renderStaffList(); }
+        function closeStaffModal() { document.getElementById('staff-modal').classList.add('hidden'); resetStaffForm(); }
+        function resetStaffForm() {
+            editingStaffIdx = -1;
+            ['sm-name', 'sm-role'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('btn-save-staff').textContent = 'Mitarbeiter speichern';
+            document.getElementById('btn-cancel-staff').classList.add('hidden');
+        }
+        function saveStaff() {
+            const name = document.getElementById('sm-name').value.trim();
+            if (!name) { showToast('Bitte Namen eingeben.'); return; }
+            const entry = { name, role: document.getElementById('sm-role').value.trim() };
+            const list = getStaff();
+            if (editingStaffIdx >= 0) list[editingStaffIdx] = entry;
+            else list.push(entry);
+            setStaff(list);
+            resetStaffForm();
+            renderStaffList();
+            showToast('Mitarbeiter gespeichert.');
+        }
+        function editStaff(idx) {
+            const s = getStaff()[idx];
+            if (!s) return;
+            editingStaffIdx = idx;
+            document.getElementById('sm-name').value = s.name || '';
+            document.getElementById('sm-role').value = s.role || '';
+            document.getElementById('btn-save-staff').textContent = 'Änderungen speichern';
+            document.getElementById('btn-cancel-staff').classList.remove('hidden');
+        }
+        function deleteStaff(idx) {
+            const list = getStaff();
+            list.splice(idx, 1);
+            setStaff(list);
+            renderStaffList();
+        }
+        function renderStaffList() {
+            const list = getStaff();
+            const sel = document.getElementById('sel-staff');
+            sel.innerHTML = '<option value="">– Mitarbeiter wählen –</option>' + list.map((s, i) => `<option value="${i}">${escapeHtml(s.name)}</option>`).join('');
+            const box = document.getElementById('staff-list');
+            box.innerHTML = list.length === 0 ? '<div class="text-xs text-slate-400">Noch keine Mitarbeiter angelegt.</div>' : list.map((s, i) => `
+                <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                    <div><b>${escapeHtml(s.name)}</b> <span class="text-slate-500">${escapeHtml(s.role)}</span></div>
+                    <div class="flex gap-2">
+                        <button onclick="editStaff(${i})" class="text-[#163a66] font-semibold">Bearbeiten</button>
+                        <button onclick="deleteStaff(${i})" class="text-red-600 font-semibold">Löschen</button>
+                    </div>
+                </div>`).join('');
+        }
+        function applySelectedStaff(idx) {
+            if (idx === '') return;
+            const s = getStaff()[idx];
+            if (!s) return;
+            document.getElementById('inp-tech').value = s.name || '';
+            document.getElementById('inp-role').value = s.role || '';
+            updateReport();
+        }
+
+        // Render A4 Preview
+        function updateReport() {
+            const val = id => document.getElementById(id)?.value.trim() || '–';
+            document.getElementById('out-doctype').textContent = docType === 'SRV' ? 'SERVICEBERICHT' : 'WARTUNGSBERICHT';
+            document.getElementById('badge-doc-nr').textContent = val('inp-nr');
+            document.getElementById('out-nr').textContent = val('inp-nr');
+            document.getElementById('out-date').textContent = val('inp-date');
+            const startTime = document.getElementById('inp-start')?.value.trim() || '';
+            const endTime = document.getElementById('inp-end')?.value.trim() || '';
+            let timeText = '–';
+            if (startTime || endTime) {
+                timeText = `${startTime || '–'} – ${endTime || '–'} Uhr`;
+                if (startTime && endTime) {
+                    const [sh, sm] = startTime.split(':').map(Number);
+                    const [eh, em] = endTime.split(':').map(Number);
+                    const diffMin = (eh * 60 + em) - (sh * 60 + sm);
+                    if (diffMin > 0) {
+                        const h = Math.floor(diffMin / 60);
+                        const m = diffMin % 60;
+                        timeText += ` (${h} h ${String(m).padStart(2, '0')} min)`;
+                    }
+                }
+            }
+            document.getElementById('out-time').textContent = timeText;
+            document.getElementById('out-park').textContent = val('inp-park');
+            document.getElementById('out-loc').textContent = val('inp-loc');
+            document.getElementById('out-kwp').textContent = val('inp-kwp');
+            document.getElementById('out-cust').textContent = val('inp-cust');
+            document.getElementById('out-tech').textContent = val('inp-tech');
+            document.getElementById('out-role').textContent = val('inp-role');
+            document.getElementById('out-wr').textContent = val('inp-wr');
+            document.getElementById('out-weather').textContent = val('inp-weather');
+            document.getElementById('out-reason').textContent = val('inp-reason');
+            document.getElementById('out-status').textContent = val('inp-status');
+            document.getElementById('out-riso').textContent = val('inp-riso');
+            document.getElementById('out-uoc').textContent = val('inp-uoc');
+            document.getElementById('out-isc').textContent = val('inp-isc');
+            document.getElementById('out-zloop').textContent = val('inp-zloop');
+            document.getElementById('out-metrel-note').textContent = document.getElementById('inp-metrel-note')?.value.trim() || '';
+            document.getElementById('out-summary').textContent = val('inp-summary');
+            document.getElementById('out-next').textContent = val('inp-next');
+
+            // Checklist
+            const statusLabels = { OK: 'i. O.', WARN: 'Hinweis', ERR: 'n. i. O.', NA: 'n. r.' };
+            const statusColors = { OK: 'text-emerald-700', WARN: 'text-amber-700', ERR: 'text-red-700', NA: 'text-slate-400' };
+            document.getElementById('out-checklist').innerHTML = checklistState.map(item => `
+                <tr>
+                    <td class="border border-slate-300 px-2 py-1">${escapeHtml(item.label)} ${item.req === 'val' ? '<span class="text-[8.5px] font-bold text-[#163a66]">[MESSWERT]</span>' : ''}</td>
+                    <td class="border border-slate-300 px-2 py-1 text-center font-bold ${statusColors[item.status] || ''}">${statusLabels[item.status] || item.status}</td>
+                    <td class="border border-slate-300 px-2 py-1">${escapeHtml(item.note || '–')}</td>
+                </tr>`).join('');
+
+            // CSV
+            const csvWrap = document.getElementById('out-csv-wrap');
+            if (parsedCsvHeaders.length > 0) {
+                csvWrap.classList.remove('hidden');
+                document.getElementById('out-csv-table').innerHTML =
+                    '<thead><tr class="bg-slate-100">' + parsedCsvHeaders.map(h => `<th class="border border-slate-300 px-1.5 py-1 text-left">${escapeHtml(h)}</th>`).join('') + '</tr></thead>' +
+                    '<tbody>' + parsedCsvRows.map(r => '<tr>' + r.map(c => `<td class="border border-slate-300 px-1.5 py-0.5">${escapeHtml(c)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+            } else {
+                csvWrap.classList.add('hidden');
+            }
+
+            // Metrel Images
+            const mWrap = document.getElementById('out-metrel-images-wrap');
+            if (metrelImages.length > 0) {
+                mWrap.classList.remove('hidden');
+                document.getElementById('out-metrel-images').innerHTML = metrelImages.map(img => `
+                    <div class="border border-slate-300 rounded p-2">
+                        <div class="text-[9.5px] font-semibold text-slate-600 mb-1">${escapeHtml(img.name)}</div>
+                        <img src="${img.dataUrl}" class="w-full h-auto max-h-[240mm] object-contain">
+                    </div>`).join('');
+            } else {
+                mWrap.classList.add('hidden');
+            }
+
+            // Service Photos
+            const sWrap = document.getElementById('out-service-photos-wrap');
+            if (servicePhotos.length > 0) {
+                sWrap.classList.remove('hidden');
+                document.getElementById('out-service-photos').innerHTML = servicePhotos.map(p => `
+                    <div class="border border-slate-300 rounded p-1.5">
+                        <img src="${p.dataUrl}" class="w-full h-44 object-cover rounded mb-1">
+                        <div class="text-[9.5px] text-slate-700">${escapeHtml(p.caption || p.name)}</div>
+                    </div>`).join('');
+            } else {
+                sWrap.classList.add('hidden');
+            }
+        }
+
+        // Init
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('inp-date').valueAsDate = new Date();
+            renderParkList();
+            renderStaffList();
+            renderChecklistEditor();
+            updateReport();
+        });
+    </script>
+</body>
+</html>

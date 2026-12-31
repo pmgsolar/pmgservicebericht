@@ -1063,6 +1063,77 @@
             renderChecklistEditor();
             updateReport();
         });
-    </script>
+    </script><script>
+(async function initPmgStammdaten() {
+  const url = './stammdaten.json?v=' + Date.now();
+  let data = null;
+
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    data = await res.json();
+    localStorage.setItem('pmg_stammdaten_cache', JSON.stringify(data));
+  } catch (err) {
+    console.warn('Stammdaten nicht ladbar, nutze Cache:', err);
+    const cached = localStorage.getItem('pmg_stammdaten_cache');
+    if (cached) data = JSON.parse(cached);
+  }
+  if (!data) return;
+
+  const selPark = document.getElementById('sel-park');
+  const selStaff = document.getElementById('sel-staff');
+
+  // Hilfsfunktion: Eingabefeld anhand des zugehörigen Labels finden und befüllen
+  function setFieldByLabel(labelRegex, value) {
+    if (value === undefined || value === null || value === '') return;
+    const labels = Array.from(document.querySelectorAll('label'));
+    const lbl = labels.find(l => labelRegex.test(l.textContent || ''));
+    if (!lbl) return;
+    const input = lbl.parentElement?.querySelector('input, textarea');
+    if (!input) return;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // 1. Parks in #sel-park laden
+  if (selPark && Array.isArray(data.parks)) {
+    selPark.innerHTML = '<option value="">-- Park wählen --</option>';
+    data.parks.forEach((p, i) => {
+      const opt = document.createElement('option');
+      opt.value = p.id || String(i);
+      opt.textContent = p.anlagenschluessel ? `${p.name} [${p.anlagenschluessel}]` : p.name;
+      selPark.appendChild(opt);
+    });
+
+    selPark.addEventListener('change', () => {
+      const p = data.parks.find((x, i) => (x.id || String(i)) === selPark.value);
+      if (!p) return;
+      setFieldByLabel(/Solarpark\s*\/\s*Anlage/i, p.name);
+      setFieldByLabel(/Standort/i, p.adresse || p.land || '');
+      setFieldByLabel(/Anlagenleistung/i, p.leistung_kwp ? `${p.leistung_kwp} kWp` : '');
+      setFieldByLabel(/Wechselrichter\s*\/\s*Komponente/i, p.wechselrichter_uebersicht || '');
+    });
+  }
+
+  // 2. Mitarbeiter in #sel-staff laden
+  if (selStaff && Array.isArray(data.mitarbeiter)) {
+    selStaff.innerHTML = '<option value="">-- Mitarbeiter wählen --</option>';
+    data.mitarbeiter.forEach((m, i) => {
+      const opt = document.createElement('option');
+      opt.value = m.id || String(i);
+      opt.textContent = m.rolle ? `${m.name} – ${m.rolle}` : m.name;
+      selStaff.appendChild(opt);
+    });
+
+    selStaff.addEventListener('change', () => {
+      const m = data.mitarbeiter.find((x, i) => (x.id || String(i)) === selStaff.value);
+      if (!m) return;
+      setFieldByLabel(/Techniker\s*\/\s*Mitarbeiter/i, m.name);
+      setFieldByLabel(/Qualifikation\s*\/\s*Funktion/i, m.rolle || '');
+    });
+  }
+})();
+</script>
 </body>
 </html>

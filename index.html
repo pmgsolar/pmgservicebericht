@@ -1134,6 +1134,20 @@
     });
   }
 })();
+function syncRisoPreview() {
+  const acVal = document.getElementById('inp-riso-ac')?.value?.trim();
+  const dcVal = document.getElementById('inp-riso-dc')?.value?.trim();
+
+  const prevAc = document.getElementById('prev-riso-ac');
+  const prevDc = document.getElementById('prev-riso-dc');
+
+  if (prevAc) prevAc.textContent = acVal ? `${acVal} MΩ` : '–';
+  if (prevDc) prevDc.textContent = dcVal ? `${dcVal} MΩ` : '–';
+}
+
+['inp-riso-ac', 'inp-riso-dc'].forEach((id) => {
+  document.getElementById(id)?.addEventListener('input', syncRisoPreview);
+});
 </script>
 </body>
 </html>
